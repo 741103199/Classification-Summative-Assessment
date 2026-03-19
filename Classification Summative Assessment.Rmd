@@ -1,0 +1,114 @@
+---
+---
+title: "Classification Summative Assessment"
+output: pdf_document
+latex_engine: xelatex
+---
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Ctrl+Shift+Enter*. 
+
+```{r}
+
+
+library(tidyverse)
+library(caret)
+library(pROC)
+library(randomForest)
+
+
+data <- read.csv("hotels.csv")
+data <- data %>%
+  select(-reservation_status, -reservation_status_date)
+data <- na.omit(data)
+
+str(data)
+```
+
+```{r}
+data$is_canceled <- as.factor(data$is_canceled)
+```
+
+```{r}
+set.seed(123)
+
+trainIndex <- createDataPartition(data$is_canceled, p = 0.7, list = FALSE)
+
+train <- data[trainIndex, ]
+test  <- data[-trainIndex, ]
+
+# remove high-cardinality variables to speed up modelling
+train <- train %>%
+  select(-agent, -company, -country, -assigned_room_type)
+
+test <- test %>%
+  select(-agent, -company, -country, -assigned_room_type)
+```
+
+```{r}
+dim(train)
+dim(test)
+```
+
+```{r}
+# 5-fold cross-validation
+control <- trainControl(method = "cv", number = 5)
+
+# logistic regression
+model_cv <- train(
+  is_canceled ~ .,
+  data = train,
+  method = "glm",
+  family = "binomial",
+  trControl = control
+)
+
+model_cv
+```
+
+
+```{r}
+model_logit <- glm(is_canceled ~ ., data = train, family = "binomial")
+
+summary(model_logit)
+```
+
+
+```{r}
+prob <- predict(model_logit, newdata = test, type = "response")
+
+pred <- ifelse(prob > 0.5, 1, 0)
+pred <- as.factor(pred)
+pred <- factor(pred, levels = levels(test$is_canceled))
+
+confusionMatrix(pred, test$is_canceled)
+```
+```{r}
+roc_obj <- roc(response = test$is_canceled, predictor = prob)
+
+plot(roc_obj)
+auc(roc_obj)
+```
+```{r}
+model_rf <- randomForest(is_canceled ~ ., data = train)
+
+pred_rf <- predict(model_rf, test)
+
+confusionMatrix(pred_rf, test$is_canceled)
+```
+```{r}
+prob_rf <- predict(model_rf, test, type = "prob")[,2]
+
+roc_rf <- roc(response = test$is_canceled, predictor = prob_rf)
+
+plot(roc_rf)
+auc(roc_rf)
+```
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.
